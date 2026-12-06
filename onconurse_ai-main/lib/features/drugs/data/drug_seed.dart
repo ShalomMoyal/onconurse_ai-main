@@ -1,0 +1,3 @@
+import '../domain/drug.dart';
+const seedDrugs=[Drug(id:'pembrolizumab',genericName:'Pembrolizumab',brandName:'Keytruda',classification:'Anti-PD-1 immunotherapy',nursingPoints:'מעקב אחר תופעות לוואי חיסוניות; הדרכה על דיווח מוקדם.',commonEffects:'עייפות, פריחה, גרד.',seriousEffects:'חשד ל-pneumonitis, colitis, hepatitis או endocrinopathy מחייב הערכה דחופה.'),Drug(id:'oxaliplatin',genericName:'Oxaliplatin',brandName:'Eloxatin',classification:'Platinum chemotherapy',nursingPoints:'הדרכה למניעת חשיפה לקור; הערכת נוירופתיה.',commonEffects:'נוירופתיה, בחילה, עייפות.',seriousEffects:'תגובה רגישות יתר או נוירופתיה משמעותית.')];
+
