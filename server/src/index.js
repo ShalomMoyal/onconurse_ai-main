@@ -181,4 +181,10 @@ app.use((error, _request, response, _next) => {
   response.status(status).json({ error: message });
 });
 
-app.listen(port, '0.0.0.0', () => console.log(`OncoNurse AI gateway listening on port ${port}`));
+// On Vercel the app runs as a serverless function (see server/api/index.js),
+// so only listen on a port when running as a regular server (local/Render).
+if (!process.env.VERCEL) {
+  app.listen(port, '0.0.0.0', () => console.log(`OncoNurse AI gateway listening on port ${port}`));
+}
+
+export default app;
