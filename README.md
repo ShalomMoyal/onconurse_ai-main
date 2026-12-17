@@ -20,11 +20,11 @@
 
 בספרייה: הוספת מסמך (PDF, DOCX, JPG, PNG) > "חילוץ תרופות למאגר" > מסך אישור > הוספה למאגר. השרת מחלץ רק מה שכתוב במסמך.
 
-## חיבור OpenAI לצ'אט
+## חיבור Groq לצ'אט
 
-החיבור משתמש ב-Responses API דרך שרת ביניים. התקנת Flutter אינה מספיקה לשלב זה: נדרש גם Node.js וחשבון API של OpenAI עם מפתח API.
+החיבור משתמש ב-Responses API דרך שרת ביניים. התקנת Flutter אינה מספיקה לשלב זה: נדרש גם Node.js ומפתח API חינמי של Groq.
 
-1. היכנסי לתיקייה `server`, העתיקי `.env.example` ל-`.env`, והדביקי שם את `OPENAI_API_KEY` ואת `APP_ACCESS_KEY` שלך. הקובץ כבר מוחרג מ-Git.
+1. היכנסי לתיקייה `server`, העתיקי `.env.example` ל-`.env`, והדביקי שם את `GROQ_API_KEY` ואת `APP_ACCESS_KEY` שלך. הקובץ כבר מוחרג מ-Git.
 2. בתיקיית `server` הריצי `npm install`, ואז `npm run dev`.
 3. במכשיר Android אמיתי, הריצי את Flutter עם כתובת המחשב ברשת המקומית, לדוגמה: `flutter run --dart-define=AI_GATEWAY_URL=http://192.168.1.20:8787 --dart-define=APP_ACCESS_KEY=...`.
 4. באמולטור Android, כתובת ברירת המחדל `http://10.0.2.2:8787` כבר מוגדרת.

@@ -6,10 +6,11 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import OpenAI from 'openai';
 import mammoth from 'mammoth';
+import { extractText, getDocumentProxy } from 'unpdf';
 import { clinicalInstructions } from './clinical_instructions.js';
 import { extractionInstructions, drugSchema } from './extraction.js';
 
-for (const name of ['OPENAI_API_KEY', 'APP_ACCESS_KEY']) {
+for (const name of ['GROQ_API_KEY', 'APP_ACCESS_KEY']) {
   if (!process.env[name]) throw new Error(`Missing required environment variable: ${name}`);
 }
 if (process.env.APP_ACCESS_KEY.length < 16) {
@@ -17,9 +18,17 @@ if (process.env.APP_ACCESS_KEY.length < 16) {
 }
 
 const app = express();
-const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+// Groq exposes an OpenAI-compatible API, so the OpenAI SDK works as-is
+// once it points at Groq's base URL with a Groq API key.
+const client = new OpenAI({
+  apiKey: process.env.GROQ_API_KEY,
+  baseURL: 'https://api.groq.com/openai/v1',
+});
 const port = Number(process.env.PORT ?? 8787);
-const model = process.env.OPENAI_MODEL ?? 'gpt-4o-mini';
+// Free-plan models (override in the environment if Groq retires them):
+// a text model for chat/document text, a vision model for images.
+const chatModel = process.env.GROQ_CHAT_MODEL ?? 'openai/gpt-oss-120b';
+const visionModel = process.env.GROQ_VISION_MODEL ?? 'qwen/qwen3.8-27b';
 const accessKey = Buffer.from(process.env.APP_ACCESS_KEY);
 const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? '')
   .split(',').map((s) => s.trim()).filter(Boolean);
@@ -38,7 +47,7 @@ app.use(helmet());
 app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
 app.use(rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false }));
 
-app.get('/health', (_, response) => response.json({ status: 'ok' }));
+app.get('/health', (_, response) => response.json({ status: 'ok', provider: 'groq' }));
 
 function requireAccessKey(request, response, next) {
   const given = Buffer.from(String(request.get('x-api-key') ?? ''));
@@ -60,16 +69,15 @@ app.post('/v1/chat', async (request, response, next) => {
       return response.status(400).json({ error: 'message must be non-empty and at most 6000 characters' });
     }
     const result = await client.chat.completions.create({
-      model,
+      model: chatModel,
       messages: [
         { role: 'system', content: clinicalInstructions },
         { role: 'user', content: message.trim() },
       ],
-      store: false,
     });
     return response.json({ answer: result.choices[0].message.content });
   } catch (error) {
-    console.error('OpenAI API request failed.');
+    console.error('Groq API request failed.');
     next(error);
   }
 });
@@ -111,22 +119,35 @@ app.post('/v1/extract-drugs', extractLimiter, async (request, response, next) =>
     if (buffer.length === 0) return response.status(400).json({ error: 'empty file' });
     if (buffer.length > MAX_FILE_BYTES) return response.status(413).json({ error: 'file is larger than 10MB' });
 
-    const safeName = String(filename ?? 'document').replace(/[^\w.\-]/g, '_').slice(0, 80) || 'document';
     let content;
-    if (mimeType === 'application/pdf') {
-      content = [
-        { type: 'text', text: 'Extract the medications from this document.' },
-        { type: 'file', file: { filename: safeName, file_data: `data:application/pdf;base64,${dataBase64}` } },
-      ];
-    } else if (mimeType.startsWith('image/')) {
+    let model = chatModel;
+    // Strict structured outputs are guaranteed on the text model;
+    // the vision model gets best-effort schema compliance, and the
+    // result is sanitized below either way.
+    let strict = true;
+    if (mimeType.startsWith('image/')) {
+      model = visionModel;
+      strict = false;
       content = [
         { type: 'text', text: 'Extract the medications from this image.' },
-        { type: 'image_url', image_url: { url: `data:${mimeType};base64,${dataBase64}`, detail: 'high' } },
+        { type: 'image_url', image_url: { url: `data:${mimeType};base64,${dataBase64}` } },
       ];
     } else {
-      const { value } = await mammoth.extractRawText({ buffer });
-      if (!value.trim()) return response.status(422).json({ error: 'no text found in the document' });
-      content = `Extract the medications from this document text:\n\n${value.slice(0, 120_000)}`;
+      // Groq does not accept PDF/DOCX file inputs, so extract the text
+      // on the server first and send it as plain text.
+      let text;
+      if (mimeType === 'application/pdf') {
+        const pdf = await getDocumentProxy(new Uint8Array(buffer));
+        ({ text } = await extractText(pdf, { mergePages: true }));
+      } else {
+        ({ value: text } = await mammoth.extractRawText({ buffer }));
+      }
+      if (!text?.trim()) {
+        return response.status(422).json({
+          error: 'no extractable text found in the document (a scanned PDF should be uploaded as an image)',
+        });
+      }
+      content = `Extract the medications from this document text:\n\n${text.slice(0, 60_000)}`;
     }
 
     const result = await client.chat.completions.create({
@@ -137,9 +158,8 @@ app.post('/v1/extract-drugs', extractLimiter, async (request, response, next) =>
       ],
       response_format: {
         type: 'json_schema',
-        json_schema: { name: 'drug_list', strict: true, schema: drugSchema },
+        json_schema: { name: 'drug_list', strict, schema: drugSchema },
       },
-      store: false,
     });
     const message = result.choices[0].message;
     if (message.refusal || !message.content) {
@@ -154,8 +174,11 @@ app.post('/v1/extract-drugs', extractLimiter, async (request, response, next) =>
 
 app.use((error, _request, response, _next) => {
   console.error('AI gateway request failed.');
-  const status = error?.type === 'entity.too.large' ? 413 : 502;
-  response.status(status).json({ error: status === 413 ? 'request too large' : 'AI service unavailable' });
+  const status = error?.type === 'entity.too.large' ? 413 : error?.status === 429 ? 429 : 502;
+  const message = status === 413 ? 'request too large'
+    : status === 429 ? 'free AI quota reached, try again later'
+    : 'AI service unavailable';
+  response.status(status).json({ error: message });
 });
 
 app.listen(port, '0.0.0.0', () => console.log(`OncoNurse AI gateway listening on port ${port}`));
