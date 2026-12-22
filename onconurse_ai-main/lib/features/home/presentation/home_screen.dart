@@ -179,12 +179,12 @@ class _ChatHero extends StatelessWidget {
             borderRadius: BorderRadius.circular(30),
             child: Stack(
               children: [
-                Positioned(
+                const Positioned(
                   top: -44,
                   left: -30,
                   child: _Orb(size: 150, alpha: 0.12),
                 ),
-                Positioned(
+                const Positioned(
                   bottom: -54,
                   left: 90,
                   child: _Orb(size: 120, alpha: 0.08),
@@ -222,22 +222,22 @@ class _ChatHero extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 10),
-                        decoration: BoxDecoration(
+                        decoration: const BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(30),
+                          borderRadius: BorderRadius.all(Radius.circular(30)),
                         ),
-                        child: Row(
+                        child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Text(
+                            Text(
                               'התחלת שיחה',
                               style: TextStyle(
                                 color: AppColors.ink,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            const Icon(Icons.arrow_back,
+                            SizedBox(width: 8),
+                            Icon(Icons.arrow_back,
                                 size: 18, color: AppColors.ink),
                           ],
                         ),
